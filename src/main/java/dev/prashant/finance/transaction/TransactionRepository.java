@@ -23,8 +23,13 @@ public class TransactionRepository {
     }
 
     public PageResponse<FinancialTransaction> find(TransactionFilter filter) {
-        StringBuilder where = new StringBuilder(" WHERE 1 = 1");
+        return find(filter, "demo");
+    }
+
+    public PageResponse<FinancialTransaction> find(TransactionFilter filter, String sourceKey) {
+        StringBuilder where = new StringBuilder(" WHERE source_key = :sourceKey");
         Map<String, Object> parameters = new HashMap<>();
+        parameters.put("sourceKey", sourceKey);
 
         if (filter.startDate() != null) {
             where.append(" AND posted_date >= :startDate");
@@ -66,15 +71,31 @@ public class TransactionRepository {
         return jdbcClient.sql("SELECT count(*) FROM transactions").query(Long.class).single();
     }
 
+    public long count(String sourceKey) {
+        return jdbcClient.sql("SELECT count(*) FROM transactions WHERE source_key = :sourceKey")
+                .param("sourceKey", sourceKey)
+                .query(Long.class).single();
+    }
+
     public void insert(FinancialTransaction transaction) {
-        jdbcClient.sql("""
-                        INSERT OR IGNORE INTO transactions
-                            (external_id, posted_date, merchant, description, amount_cents,
+        insert(transaction, "demo", true);
+    }
+
+    public void insertImported(FinancialTransaction transaction, String sourceKey) {
+        insert(transaction, sourceKey, false);
+    }
+
+    private void insert(FinancialTransaction transaction, String sourceKey, boolean ignoreDuplicate) {
+        String insertVerb = ignoreDuplicate ? "INSERT OR IGNORE" : "INSERT";
+        jdbcClient.sql(insertVerb + """
+                         INTO transactions
+                            (source_key, external_id, posted_date, merchant, description, amount_cents,
                              direction, category, currency)
                         VALUES
-                            (:externalId, :postedDate, :merchant, :description, :amountCents,
+                            (:sourceKey, :externalId, :postedDate, :merchant, :description, :amountCents,
                              :direction, :category, :currency)
                         """)
+                .param("sourceKey", sourceKey)
                 .param("externalId", transaction.externalId())
                 .param("postedDate", transaction.postedDate().toString())
                 .param("merchant", transaction.merchant())
@@ -87,11 +108,42 @@ public class TransactionRepository {
     }
 
     public DateRange dateRange() {
-        return jdbcClient.sql("SELECT min(posted_date), max(posted_date) FROM transactions")
+        return dateRange("demo");
+    }
+
+    public DateRange dateRange(String sourceKey) {
+        return jdbcClient.sql("SELECT min(posted_date), max(posted_date) FROM transactions WHERE source_key = :sourceKey")
+                .param("sourceKey", sourceKey)
                 .query((rs, rowNum) -> new DateRange(
-                        LocalDate.parse(rs.getString(1)),
-                        LocalDate.parse(rs.getString(2))))
+                        rs.getString(1) == null ? null : LocalDate.parse(rs.getString(1)),
+                        rs.getString(2) == null ? null : LocalDate.parse(rs.getString(2))))
                 .single();
+    }
+
+    public boolean existsByExternalId(String sourceKey, String externalId) {
+        return jdbcClient.sql("SELECT count(*) FROM transactions WHERE source_key = :sourceKey AND external_id = :externalId")
+                .param("sourceKey", sourceKey)
+                .param("externalId", externalId)
+                .query(Long.class).single() > 0;
+    }
+
+    public boolean existsMatching(String sourceKey, FinancialTransaction transaction) {
+        return jdbcClient.sql("""
+                        SELECT count(*) FROM transactions
+                        WHERE source_key = :sourceKey
+                          AND posted_date = :postedDate
+                          AND merchant = :merchant
+                          AND description = :description
+                          AND amount_cents = :amountCents
+                          AND direction = :direction
+                        """)
+                .param("sourceKey", sourceKey)
+                .param("postedDate", transaction.postedDate().toString())
+                .param("merchant", transaction.merchant())
+                .param("description", transaction.description())
+                .param("amountCents", transaction.amountCents())
+                .param("direction", transaction.direction().name())
+                .query(Long.class).single() > 0;
     }
 
     private static FinancialTransaction mapRow(ResultSet rs, int rowNum) throws SQLException {

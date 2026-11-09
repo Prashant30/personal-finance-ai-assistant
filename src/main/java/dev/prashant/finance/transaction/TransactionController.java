@@ -15,9 +15,11 @@ import java.time.LocalDate;
 public class TransactionController {
 
     private final TransactionRepository repository;
+    private final TransactionSourceRepository sourceRepository;
 
-    public TransactionController(TransactionRepository repository) {
+    public TransactionController(TransactionRepository repository, TransactionSourceRepository sourceRepository) {
         this.repository = repository;
+        this.sourceRepository = sourceRepository;
     }
 
     @GetMapping
@@ -27,9 +29,11 @@ public class TransactionController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
             @RequestParam(required = false) TransactionCategory category,
             @RequestParam(required = false) String merchant,
+            @RequestParam(defaultValue = "demo") String sourceKey,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return repository.find(new TransactionFilter(startDate, endDate, category, merchant, page, size));
+        sourceRepository.requireSource(sourceKey);
+        return repository.find(new TransactionFilter(startDate, endDate, category, merchant, page, size), sourceKey);
     }
 }
 

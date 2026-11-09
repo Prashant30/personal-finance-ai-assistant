@@ -15,3 +15,7 @@ Verification rule: treat the `evidence` array as authoritative. Model prose is p
 
 Qwen3-8B on a Vast.ai RTX 3090 returned the expected evidence for October grocery spending (`201.05`), September versus October totals (`2237.82`, `2257.53`, difference `19.71`), and October category breakdown (sum `2257.53`). This confirms the path from the local Spring Boot app through the SSH tunnel to vLLM and back to SQLite-backed calculations. Results may vary in wording between runs; check the evidence values.
 
+## CSV import checkpoint
+
+The fictional signed-amount CSV was previewed under source `bank-a`. The preview mapped all five headers, parsed three rows with the expected directions, and found no errors or duplicates. Confirmation imported three rows and saved the mapping profile. A second preview matched that profile and flagged all three rows as already present. The separate debit/credit fixture was previewed under `bank-b`, parsed the same three amounts with the expected directions, and imported three rows with no errors or duplicates. Source-specific transaction queries returned 73 rows for `demo` and 3 rows each for `bank-a` and `bank-b`.
+

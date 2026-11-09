@@ -9,7 +9,8 @@
 
 ## Next: low-cost improvements
 
-- CSV upload with validation, preview, and duplicate detection.
+- CSV preview, source-scoped confirmed import, and reusable mapping profiles passed live checks with two fictional layouts.
+- Evaluate [local AI field matching](experiments/csv-field-matching.md) only for unfamiliar layouts.
 - AI-assisted categorization with a labelled evaluation dataset.
 - Monthly insights generated from deterministic aggregates.
 - GitHub Actions for build and tests.
@@ -24,6 +25,7 @@
 ## Higher-complexity integrations
 
 - Bank-data provider abstraction and consent flow.
+- Personal-bank CSV uploads after authentication, account isolation, and privacy review.
 - Secure token storage and background synchronization.
 - PostgreSQL migration for concurrent users and hosted deployment.
 - Monitoring, model evaluations, rate limits, and cost controls.

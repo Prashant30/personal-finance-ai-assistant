@@ -1,6 +1,7 @@
 package dev.prashant.finance.common;
 
 import dev.prashant.finance.assistant.AiServiceException;
+import dev.prashant.finance.transaction.importing.ImportConflictException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -30,6 +31,14 @@ public class ApiExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, exception.getMessage());
         problem.setTitle("Invalid request");
         problem.setProperty("code", "INVALID_REQUEST");
+        return problem;
+    }
+
+    @ExceptionHandler(ImportConflictException.class)
+    ProblemDetail handleImportConflict(ImportConflictException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+        problem.setTitle("Import requires review");
+        problem.setProperty("code", "IMPORT_REQUIRES_REVIEW");
         return problem;
     }
 

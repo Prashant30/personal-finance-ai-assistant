@@ -36,7 +36,15 @@ public class AssistantService {
     }
 
     public QuestionResponse answer(String question) {
-        DateRange availableDates = transactionRepository.dateRange();
+        return answer(question, "demo");
+    }
+
+    public QuestionResponse answer(String question, String sourceKey) {
+        DateRange availableDates = "demo".equals(sourceKey)
+                ? transactionRepository.dateRange() : transactionRepository.dateRange(sourceKey);
+        if (availableDates == null || availableDates.startDate() == null) {
+            throw new IllegalArgumentException("No transactions are available for source: " + sourceKey);
+        }
         SpendingIntent intent = aiGateway.interpret(question, availableDates);
         validate(intent, availableDates);
 
@@ -51,61 +59,61 @@ public class AssistantService {
                     requestId);
         }
 
-        List<Evidence> evidence = execute(intent);
+        List<Evidence> evidence = execute(intent, sourceKey);
         String answer = evidence.isEmpty()
                 ? "No matching fictional transactions were found."
                 : aiGateway.explain(question, intent, evidence);
         return new QuestionResponse(question, answer, intent, evidence, model, requestId);
     }
 
-    private List<Evidence> execute(SpendingIntent intent) {
+    private List<Evidence> execute(SpendingIntent intent, String sourceKey) {
         return switch (intent.type()) {
-            case TOTAL_SPENDING -> totalEvidence(intent);
-            case CATEGORY_BREAKDOWN -> breakdownEvidence(intent);
-            case TOP_MERCHANTS -> merchantEvidence(intent);
-            case MONTH_COMPARISON -> comparisonEvidence(intent);
+            case TOTAL_SPENDING -> totalEvidence(intent, sourceKey);
+            case CATEGORY_BREAKDOWN -> breakdownEvidence(intent, sourceKey);
+            case TOP_MERCHANTS -> merchantEvidence(intent, sourceKey);
+            case MONTH_COMPARISON -> comparisonEvidence(intent, sourceKey);
             case UNSUPPORTED -> List.of();
         };
     }
 
-    private List<Evidence> totalEvidence(SpendingIntent intent) {
+    private List<Evidence> totalEvidence(SpendingIntent intent, String sourceKey) {
         LocalDate start = LocalDate.parse(intent.startDate());
         LocalDate end = LocalDate.parse(intent.endDate());
         TransactionCategory category = blank(intent.category())
                 ? null
                 : TransactionCategory.valueOf(intent.category().toUpperCase(Locale.ROOT));
-        long cents = analyticsRepository.totalSpending(start, end, category);
+        long cents = analyticsRepository.totalSpending(start, end, category, sourceKey);
         String label = category == null ? "Total spending" : category + " spending";
         return List.of(moneyEvidence("total_spending", label, cents, start + " to " + end));
     }
 
-    private List<Evidence> breakdownEvidence(SpendingIntent intent) {
+    private List<Evidence> breakdownEvidence(SpendingIntent intent, String sourceKey) {
         LocalDate start = LocalDate.parse(intent.startDate());
         LocalDate end = LocalDate.parse(intent.endDate());
         String period = start + " to " + end;
-        return analyticsRepository.categoryBreakdown(start, end).stream()
+        return analyticsRepository.categoryBreakdown(start, end, sourceKey).stream()
                 .map(total -> moneyEvidence(
                         "category_spending", total.category().name(), total.totalCents(), period))
                 .toList();
     }
 
-    private List<Evidence> merchantEvidence(SpendingIntent intent) {
+    private List<Evidence> merchantEvidence(SpendingIntent intent, String sourceKey) {
         LocalDate start = LocalDate.parse(intent.startDate());
         LocalDate end = LocalDate.parse(intent.endDate());
         String period = start + " to " + end;
-        return analyticsRepository.topMerchants(start, end, intent.limit()).stream()
+        return analyticsRepository.topMerchants(start, end, intent.limit(), sourceKey).stream()
                 .map(total -> moneyEvidence(
                         "merchant_spending", total.merchant(), total.totalCents(), period))
                 .toList();
     }
 
-    private List<Evidence> comparisonEvidence(SpendingIntent intent) {
+    private List<Evidence> comparisonEvidence(SpendingIntent intent, String sourceKey) {
         YearMonth firstMonth = YearMonth.parse(intent.monthA());
         YearMonth secondMonth = YearMonth.parse(intent.monthB());
         long first = analyticsRepository.totalSpending(
-                firstMonth.atDay(1), firstMonth.atEndOfMonth(), null);
+                firstMonth.atDay(1), firstMonth.atEndOfMonth(), null, sourceKey);
         long second = analyticsRepository.totalSpending(
-                secondMonth.atDay(1), secondMonth.atEndOfMonth(), null);
+                secondMonth.atDay(1), secondMonth.atEndOfMonth(), null, sourceKey);
 
         List<Evidence> evidence = new ArrayList<>();
         evidence.add(moneyEvidence("monthly_spending", firstMonth.toString(), first, firstMonth.toString()));
@@ -131,7 +139,7 @@ public class AssistantService {
                         throw new IllegalArgumentException("Intent startDate must not be after endDate");
                     }
                     if (start.isBefore(availableDates.startDate()) || end.isAfter(availableDates.endDate())) {
-                        throw new IllegalArgumentException("Requested dates are outside the available demo data");
+                        throw new IllegalArgumentException("Requested dates are outside the available source data");
                     }
                     if (!blank(intent.category())) {
                         TransactionCategory.valueOf(intent.category().toUpperCase(Locale.ROOT));
@@ -146,7 +154,7 @@ public class AssistantService {
                     YearMonth second = YearMonth.parse(intent.monthB());
                     if (first.atDay(1).isBefore(YearMonth.from(availableDates.startDate()).atDay(1))
                             || second.atEndOfMonth().isAfter(YearMonth.from(availableDates.endDate()).atEndOfMonth())) {
-                        throw new IllegalArgumentException("Comparison months are outside the available demo data");
+                        throw new IllegalArgumentException("Comparison months are outside the available source data");
                     }
                 }
                 case UNSUPPORTED -> {

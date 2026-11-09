@@ -50,7 +50,7 @@ class AssistantServiceTest {
         when(analyticsRepository.totalSpending(
                 LocalDate.parse("2026-10-01"),
                 LocalDate.parse("2026-10-29"),
-                TransactionCategory.GROCERIES)).thenReturn(20_105L);
+                TransactionCategory.GROCERIES, "demo")).thenReturn(20_105L);
         when(aiGateway.explain(any(), any(), any())).thenReturn(
                 "Fictional grocery spending was $201.05 in October 2026.");
 
@@ -91,7 +91,7 @@ class AssistantServiceTest {
 
         assertThatThrownBy(() -> service.answer("Show January spending"))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("outside the available demo data");
+                .hasMessageContaining("outside the available source data");
     }
 
     @Test
@@ -100,10 +100,10 @@ class AssistantServiceTest {
                 IntentType.MONTH_COMPARISON, "", "", "", "2026-09", "2026-10", 5);
         when(aiGateway.interpret(any(), any())).thenReturn(intent);
         when(analyticsRepository.totalSpending(
-                LocalDate.parse("2026-09-01"), LocalDate.parse("2026-09-30"), null))
+                LocalDate.parse("2026-09-01"), LocalDate.parse("2026-09-30"), null, "demo"))
                 .thenReturn(215_000L);
         when(analyticsRepository.totalSpending(
-                LocalDate.parse("2026-10-01"), LocalDate.parse("2026-10-31"), null))
+                LocalDate.parse("2026-10-01"), LocalDate.parse("2026-10-31"), null, "demo"))
                 .thenReturn(220_500L);
         when(aiGateway.explain(any(), any(), any())).thenReturn("October was $55.00 higher than September.");
 
@@ -112,6 +112,22 @@ class AssistantServiceTest {
         assertThat(response.evidence()).contains(new Evidence(
                 "spending_difference", "2026-10 minus 2026-09", "55.00", "USD",
                 "2026-09 compared with 2026-10"));
+    }
+
+    @Test
+    void usesSelectedSourceForEvidence() {
+        when(transactionRepository.dateRange("bank-a")).thenReturn(availableDates);
+        SpendingIntent intent = new SpendingIntent(
+                IntentType.TOTAL_SPENDING, "2026-10-01", "2026-10-29", "", "", "", 5);
+        when(aiGateway.interpret(any(), any())).thenReturn(intent);
+        when(analyticsRepository.totalSpending(
+                LocalDate.parse("2026-10-01"), LocalDate.parse("2026-10-29"), null, "bank-a"))
+                .thenReturn(1_025L);
+        when(aiGateway.explain(any(), any(), any())).thenReturn("The source spent $10.25.");
+
+        QuestionResponse response = service.answer("What did this account spend?", "bank-a");
+
+        assertThat(response.evidence().getFirst().value()).isEqualTo("10.25");
     }
 }
 

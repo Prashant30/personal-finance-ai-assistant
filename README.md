@@ -75,6 +75,38 @@ curl -X POST http://localhost:8080/api/v1/assistant/questions \
 
 Supported POC questions cover total spending, category breakdowns, top merchants, and month comparison.
 
+## Import a fictional bank-style CSV
+
+Two fictional bank exports in `src/test/resources/imports/` demonstrate a signed `Amount` column and separate `Debit` / `Credit` columns. The import API uses named sources so the bundled `demo` totals stay reproducible.
+
+Create a source once:
+
+```bash
+curl -sS -X POST http://localhost:8080/api/v1/sources \
+  -H 'Content-Type: application/json' \
+  -d '{"sourceKey":"bank-a","displayName":"Fictional Bank A"}'
+```
+
+Preview without saving. Check `parsed.mapping`, `parsed.assumptions`, `parsed.rows`, `parsed.errors`, and `duplicates`:
+
+```bash
+curl -sS -F 'file=@src/test/resources/imports/fictional-signed-amount.csv' \
+  -F 'sourceKey=bank-a' \
+  http://localhost:8080/api/v1/transactions/imports/preview
+```
+
+If the preview is correct and has no errors or duplicates, copy its `previewToken` into the confirm request. Upload the **same file and mapping options** again:
+
+```bash
+curl -sS -F 'file=@src/test/resources/imports/fictional-signed-amount.csv' \
+  -F 'sourceKey=bank-a' -F 'previewToken=PASTE_TOKEN_HERE' \
+  http://localhost:8080/api/v1/transactions/imports/confirm
+```
+
+View imported rows with `GET /api/v1/transactions?sourceKey=bank-a`. Ask the assistant about that source with `POST /api/v1/assistant/questions?sourceKey=bank-a`; both endpoints default to `demo`. Reuploading the same file reports possible duplicates and blocks the entire import. Confirmed mappings are stored in SQLite and reused on the next preview of the same header layout.
+
+For unfamiliar headers, add form fields such as `-F 'postedDate=When' -F 'merchant=Where' -F 'amount=Value'` to both requests. `amountConvention=POSITIVE_DEBIT` reverses the default sign interpretation; `dateFormat=ISO` or `US` can force a date format. Send an empty mapping value, such as `-F 'amount='`, to remove an unwanted detected mapping. Use fictional data only for now. See [ADR 0006](docs/decisions/0006-csv-import-mapping-preview.md) and [ADR 0007](docs/decisions/0007-source-scoped-confirmed-import.md).
+
 ## Test and package
 
 ```bash

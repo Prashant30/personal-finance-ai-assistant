@@ -25,7 +25,7 @@ public class DemoDataLoader implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) throws IOException {
-        if (repository.count() > 0) {
+        if (repository.count("demo") > 0) {
             return;
         }
 
